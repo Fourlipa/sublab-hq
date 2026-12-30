@@ -97,12 +97,12 @@ async function handle(req, env) {
   if (seg[1] === 'invites' && seg[2] && seg.length <= 4 && (m === 'GET' || (m === 'POST' && seg[3] === 'accept'))) {
     const inv = await q('SELECT * FROM invites WHERE th=? AND exp>?', await sha(seg[2]), now).first();
     if (!inv) bad('Undangan tidak berlaku atau sudah dipakai.', 404);
-    const cids = JSON.parse(inv.clients || '[]');
+    const raw = JSON.parse(inv.clients || '[]'), asOwner = raw[0] === '@owner', cids = asOwner ? [] : raw;
     if (m === 'GET') {
       const names = cids.length ? (await q(`SELECT name FROM clients WHERE id IN (${cids.map(() => '?').join(',')})`, ...cids).all()).results.map(r => r.name) : [];
-      return json({ clients: names });
+      return json({ clients: names, owner: asOwner });
     }
-    const b = await body(), id = await mkUser(b.name, b.username, b.password, 'member');
+    const b = await body(), id = await mkUser(b.name, b.username, b.password, asOwner ? 'owner' : 'member');
     await setAccess(id, cids);
     await q('DELETE FROM invites WHERE th=?', inv.th).run();
     return json({ token: await newSession(id) });
@@ -178,7 +178,7 @@ async function handle(req, env) {
       const us = (await q('SELECT id,name,username,role,color,active FROM users ORDER BY created').all()).results;
       return json(us.map(u => ({ ...u, clients: acc.filter(a => a.uid === u.id).map(a => a.cid) })));
     }
-    if (m === 'POST' && !seg[2]) { const b = await body(), id = await mkUser(b.name, b.username, b.password, 'member'); await setAccess(id, b.clients); return json({ id }); }
+    if (m === 'POST' && !seg[2]) { const b = await body(), owner = b.role === 'owner', id = await mkUser(b.name, b.username, b.password, owner ? 'owner' : 'member'); await setAccess(id, owner ? [] : b.clients); return json({ id }); }
     const u = seg[2] && await q('SELECT * FROM users WHERE id=?', seg[2]).first();
     if (!u) bad('Akun tidak ditemukan.', 404);
     if (m === 'PATCH') {
@@ -198,11 +198,11 @@ async function handle(req, env) {
   }
   if (seg[1] === 'invites') {
     needOwner();
-    if (m === 'GET' && !seg[2]) return json((await q('SELECT th,clients,note,exp FROM invites WHERE exp>? ORDER BY exp', now).all()).results.map(i => ({ id: i.th, clients: JSON.parse(i.clients), note: i.note, exp: i.exp })));
+    if (m === 'GET' && !seg[2]) return json((await q('SELECT th,clients,note,exp FROM invites WHERE exp>? ORDER BY exp', now).all()).results.map(i => { const c = JSON.parse(i.clients), o = c[0] === '@owner'; return { id: i.th, clients: o ? [] : c, owner: o, note: i.note, exp: i.exp }; }));
     if (m === 'POST' && !seg[2]) {
       const b = await body(), t = rid(24);
       const all = new Set((await q('SELECT id FROM clients').all()).results.map(r => r.id));
-      await q('INSERT INTO invites(th,clients,note,by,exp) VALUES(?,?,?,?,?)', await sha(t), JSON.stringify((Array.isArray(b.clients) ? b.clients : []).filter(c => all.has(c))), vText(b.note, 80), me.id, now + 7 * DAY).run();
+      await q('INSERT INTO invites(th,clients,note,by,exp) VALUES(?,?,?,?,?)', await sha(t), JSON.stringify(b.role === 'owner' ? ['@owner'] : (Array.isArray(b.clients) ? b.clients : []).filter(c => all.has(c))), vText(b.note, 80), me.id, now + 7 * DAY).run();
       return json({ token: t });
     }
     if (m === 'DELETE' && seg[2]) { await q('DELETE FROM invites WHERE th=?', seg[2]).run(); return json({ ok: true }); }

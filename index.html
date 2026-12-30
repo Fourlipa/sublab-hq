@@ -363,10 +363,10 @@ const newAcc=(btn)=>`<label for="a_n">Nama</label><input type="text" id="a_n" na
   <p class="err" role="alert"></p><button class="btn primary">${btn}</button>`;
 const vSetup=()=>authCard(`<h1>Siapkan Sub Lab</h1><p class="sub" style="margin-bottom:6px">Buat akun pemilik. Akun inilah yang mengundang tim dan mengatur siapa boleh membuka client mana.</p><form data-f="setup">${newAcc('Buat akun pemilik')}</form>`);
 function vInvite(tok){
-  if(!INV||INV.tok!==tok){INV={tok,state:'load'};api('GET','/api/invites/'+encodeURIComponent(tok)).then(r=>{INV={tok,state:r.ok?'ok':'bad',clients:r.body.clients||[],err:r.body.error};render()})}
+  if(!INV||INV.tok!==tok){INV={tok,state:'load'};api('GET','/api/invites/'+encodeURIComponent(tok)).then(r=>{INV={tok,state:r.ok?'ok':'bad',clients:r.body.clients||[],owner:r.body.owner,err:r.body.error};render()})}
   if(INV.state==='load')return authCard('<p class="loading">Memeriksa undangan…</p>');
   if(INV.state==='bad')return authCard(`<h1>Undangan tidak berlaku</h1><p class="sub">${esc(INV.err||'Tautan ini sudah dipakai atau kedaluwarsa.')} Minta tautan baru ke pemilik Sub Lab.</p><a class="btn" href="#/">Ke halaman masuk</a>`);
-  return authCard(`<h1>Anda diundang</h1><p class="sub" style="margin-bottom:6px">${INV.clients.length?'Akses ke: <b>'+INV.clients.map(esc).join(', ')+'</b>.':'Bergabung ke Sub Lab.'} Buat akun Anda untuk mulai.</p><form ${da({f:'accept',tok})}>${newAcc('Buat akun & masuk')}</form>`);
+  return authCard(`<h1>Anda diundang</h1><p class="sub" style="margin-bottom:6px">${INV.owner?'Anda diundang sebagai <b>pemilik</b> Sub Lab.':INV.clients.length?'Akses ke: <b>'+INV.clients.map(esc).join(', ')+'</b>.':'Bergabung ke Sub Lab.'} Buat akun Anda untuk mulai.</p><form ${da({f:'accept',tok})}>${newAcc('Buat akun & masuk')}</form>`);
 }
 
 /* ---------- beranda agensi ---------- */
@@ -509,7 +509,7 @@ function vAdmin(){
     <button class="btn ghost sm" ${da({a:'editUser',u:u.id})}>Ubah</button><button class="btn ghost sm" ${da({a:'resetPass',u:u.id})}>Sandi baru</button>${u.role==='owner'?'':`<button class="btn ghost sm danger" ${da({a:'delUser',u:u.id})}>Hapus</button>`}</div>`).join('')}
   </section>
   <section class="card list"><div class="list-h"><h2>Undangan</h2><span style="flex:1"></span><button class="btn sm primary" data-a="newInvite">+ Buat tautan undangan</button></div>
-  ${ADM.invites.map(i=>`<div class="member"><div class="nm"><b>${esc(i.note||'Undangan')}</b><small>Berlaku sampai ${fTime(i.exp)}</small></div><span class="meta">${i.clients.map(cn).filter(Boolean).map(n=>`<span class="chip">${esc(n)}</span>`).join('')}</span><button class="btn ghost sm danger" ${da({a:'delInvite',i:i.id})}>Batalkan</button></div>`).join('')
+  ${ADM.invites.map(i=>`<div class="member"><div class="nm"><b>${esc(i.note||'Undangan')}</b><small>Berlaku sampai ${fTime(i.exp)}</small></div><span class="meta">${i.owner?'<span class="chip role">Pemilik</span>':''}${i.clients.map(cn).filter(Boolean).map(n=>`<span class="chip">${esc(n)}</span>`).join('')}</span><button class="btn ghost sm danger" ${da({a:'delInvite',i:i.id})}>Batalkan</button></div>`).join('')
     ||'<p class="meta" style="margin:6px 0">Tidak ada undangan yang menunggu. Tautan undangan berlaku 7 hari dan hanya bisa dipakai sekali.</p>'}
   </section>
   <section class="card list"><div class="list-h"><h2>Client</h2><span style="flex:1"></span><button class="btn sm primary" data-a="newClient">+ Client baru</button></div>
@@ -616,7 +616,7 @@ const A={
     const r=await api('DELETE','/api/clients/'+c.id);if(!r.ok)return toast(fail(r));await reloadAll()},
   exportClient(d){const c=CL.find(x=>x.id===d.c),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({client:c.name,exported:new Date().toISOString(),...W[c.id].data},null,2)],{type:'application/json'}));
     a.download=`sublab-${c.name.replace(/[^a-z0-9]+/gi,'-').toLowerCase()}-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3)},
-  newUser(){form('Akun baru',[{n:'name',label:'Nama',req:1},{n:'username',label:'ID untuk masuk',req:1,ph:'huruf kecil, tanpa spasi',ac:'off'},{n:'password',label:'Kata sandi (minimal 8 karakter)',req:1,ac:'off'},{n:'clients',label:'Boleh membuka client',type:'checks',opts:clientOpts(),v:[]}],
+  newUser(){form('Akun baru',[{n:'name',label:'Nama',req:1},{n:'username',label:'ID untuk masuk',req:1,ph:'huruf kecil, tanpa spasi',ac:'off'},{n:'password',label:'Kata sandi (minimal 8 karakter)',req:1,ac:'off'},{n:'role',label:'Peran',type:'select',v:'member',opts:[['member','Anggota (hanya client yang dipilih)'],['owner','Pemilik (semua client, bisa mengelola akun)']]},{n:'clients',label:'Boleh membuka client (untuk anggota)',type:'checks',opts:clientOpts(),v:[]}],
     async v=>{const r=await api('POST','/api/users',v);if(!r.ok)return fail(r);await reloadAll()},null,'Buat akun')},
   editUser(d){const u=ADM.users.find(x=>x.id===d.u),f=[{n:'name',label:'Nama',v:u.name,req:1}];
     if(u.role!=='owner')f.push({n:'clients',label:'Boleh membuka client',type:'checks',opts:clientOpts(),v:u.clients},{n:'active',label:'Status akun',type:'select',v:u.active?'1':'0',opts:[['1','Aktif'],['0','Dinonaktifkan (tidak bisa masuk)']]});
@@ -624,7 +624,7 @@ const A={
   resetPass(d){const u=ADM.users.find(x=>x.id===d.u);form(`Sandi baru untuk ${u.name}`,[{n:'password',label:'Kata sandi baru (minimal 8 karakter)',req:1,ac:'off'}],
     async v=>{const r=await api('PATCH','/api/users/'+u.id,{password:v.password});if(!r.ok)return fail(r);toast('Kata sandi diganti. Sampaikan ke orangnya.');if(u.id===ME.id){signOut();render()}})},
   async delUser(d){const u=ADM.users.find(x=>x.id===d.u);if(!confirm(`Hapus akun ${u.name}? Ia tidak akan bisa masuk lagi.`))return;const r=await api('DELETE','/api/users/'+u.id);if(!r.ok)return toast(fail(r));await reloadAll()},
-  newInvite(){form('Tautan undangan',[{n:'note',label:'Untuk siapa (catatan Anda sendiri)',ph:'mis. Tria — desainer'},{n:'clients',label:'Boleh membuka client',type:'checks',opts:clientOpts(),v:[]}],
+  newInvite(){form('Tautan undangan',[{n:'note',label:'Untuk siapa (catatan Anda sendiri)',ph:'mis. Tria — desainer'},{n:'role',label:'Peran',type:'select',v:'member',opts:[['member','Anggota (hanya client yang dipilih)'],['owner','Pemilik (semua client, bisa mengelola akun)']]},{n:'clients',label:'Boleh membuka client (untuk anggota)',type:'checks',opts:clientOpts(),v:[]}],
     async v=>{const r=await api('POST','/api/invites',v);if(!r.ok)return fail(r);await loadAdmin();render();
       const link=location.origin+location.pathname+'#/invite/'+r.body.token;
       setTimeout(()=>{dlg.innerHTML=`<form method="dialog"><h3>Tautan undangan siap</h3><p class="sub" style="margin-bottom:10px">Kirim tautan ini ke orangnya. Berlaku 7 hari, hanya bisa dipakai sekali, dan tidak akan ditampilkan lagi.</p>
