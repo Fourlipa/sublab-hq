@@ -370,6 +370,18 @@ function vInvite(tok){
 }
 
 /* ---------- beranda agensi ---------- */
+let PUB=null;
+function vLoginC(cid){
+  if(!PUB||PUB.id!==cid){PUB={id:cid,state:'load'};api('GET','/api/pub/'+encodeURIComponent(cid)).then(r=>{PUB={id:cid,state:r.ok?'ok':'bad',...(r.ok?r.body:{})};render()})}
+  if(PUB.state==='load')return authCard('<p class="loading">Memuat…</p>');
+  if(PUB.state==='bad')return vLogin();
+  const ed=PUB.style==='editorial';
+  return `<div class="login card"><div class="brand" style="color:${esc(PUB.color)};${ed?'font-family:var(--head);font-style:italic;font-weight:600;letter-spacing:0':''}">${esc(PUB.name)}</div>
+  ${PUB.tagline?`<p class="sub">${esc(PUB.tagline)}</p>`:''}<h1>Masuk</h1><p class="sub" style="margin-bottom:6px">Ruang kerja ${esc(PUB.name)}.</p>
+  <form data-f="login"><label for="a_u">ID</label><input type="text" id="a_u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
+  <label for="a_p">Kata sandi</label><input type="password" id="a_p" name="password" autocomplete="current-password" required>
+  <p class="err" role="alert"></p><button class="btn primary">Masuk</button></form><p class="foot">Dikelola oleh Sub Lab. Belum punya akun? Minta undangan ke Sub Lab.</p></div>`;
+}
 function vClients(){
   return `<p class="eyebrow">${new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p>
   <h1>Halo, ${esc(ME.name)}.</h1><p class="sub">${CL.length?'Pilih client untuk mulai kerja.':'Belum ada client yang dibagikan ke Anda. Hubungi pemilik Sub Lab.'}</p>
@@ -513,8 +525,8 @@ function vAdmin(){
     ||'<p class="meta" style="margin:6px 0">Tidak ada undangan yang menunggu. Tautan undangan berlaku 7 hari dan hanya bisa dipakai sekali.</p>'}
   </section>
   <section class="card list"><div class="list-h"><h2>Client</h2><span style="flex:1"></span><button class="btn sm primary" data-a="newClient">+ Client baru</button></div>
-  ${CL.map(c=>`<div class="member"><span class="av lg" style="--c:${esc(c.color)}">${esc(c.name.slice(0,2).toUpperCase())}</span><div class="nm"><b>${esc(c.name)}</b><small>${c.members.length} orang punya akses</small></div>
-    <a class="btn ghost sm" href="#/c/${c.id}">Buka</a><button class="btn ghost sm" ${da({a:'editClient',c:c.id})}>Ubah</button><button class="btn ghost sm" ${da({a:'exportClient',c:c.id})}>Ekspor</button><button class="btn ghost sm danger" ${da({a:'delClient',c:c.id})}>Hapus</button></div>`).join('')||'<p class="meta">Belum ada client.</p>'}
+  ${CL.map(c=>`<div class="member"><span class="av lg" style="--c:${esc(c.color)}">${esc(c.name.slice(0,2).toUpperCase())}</span><div class="nm"><b>${esc(c.name)}</b><small>Bisa akses: ${c.members.map(m=>esc(m.name)).join(', ')}</small></div>
+    <a class="btn ghost sm" href="#/c/${c.id}">Buka</a><button class="btn ghost sm" ${da({a:'clientAccess',c:c.id})}>Akses</button><button class="btn ghost sm" ${da({a:'copyLink',c:c.id})}>Salin link</button><button class="btn ghost sm" ${da({a:'editClient',c:c.id})}>Ubah</button><button class="btn ghost sm" ${da({a:'exportClient',c:c.id})}>Ekspor</button><button class="btn ghost sm danger" ${da({a:'delClient',c:c.id})}>Hapus</button></div>`).join('')||'<p class="meta">Belum ada client.</p>'}
   </section>`;
 }
 
@@ -530,7 +542,8 @@ function render(){
   else if(PHASE==='offline')h=authCard('<h1>Tidak bisa terhubung</h1><p class="sub">Server tidak bisa dihubungi. Cek koneksi internet lalu coba lagi.</p><button class="btn primary" data-a="retry">Coba lagi</button>');
   else if(r[0]==='invite'&&r[1]&&PHASE!=='app')h=vInvite(r[1]);
   else if(PHASE==='setup')h=vSetup();
-  else if(PHASE==='login')h=vLogin();
+  else if(PHASE==='login')h=r[0]==='c'&&r[1]?vLoginC(r[1]):vLogin();
+  else if((!r.length||r[0]==='invite')&&!owner()&&CL.length===1){history.replaceState(null,'','#/c/'+CL[0].id);return render()}
   else if(!r.length||r[0]==='invite')h=vClients();
   else if(r[0]==='c'){if(!use(r[1]))h=miss;
     else if(!r[2])h=vClientHome();
@@ -583,7 +596,7 @@ const fail=r=>r.ok?null:(r.body.error||'Gagal. Coba lagi.');
 /* ---------- aksi ---------- */
 const A={
   retry(){boot()},
-  async logout(){await api('POST','/api/logout');signOut();location.hash='#/';render()},
+  async logout(){const h=!owner()&&CL.length===1?'#/c/'+CL[0].id:'#/';await api('POST','/api/logout');signOut();location.hash=h;render()},
   view(d){localStorage.setItem('sublab-view',d.v);render()},
   pick(d,el){el.parentNode.querySelector('input[type=file]').click()},
   rmImg(d,el){const z=el.closest('.att');setAtt(z,ids(z.querySelector('[name=imgs]').value).filter(i=>i!==d.i))},
@@ -616,6 +629,11 @@ const A={
     const r=await api('DELETE','/api/clients/'+c.id);if(!r.ok)return toast(fail(r));await reloadAll()},
   exportClient(d){const c=CL.find(x=>x.id===d.c),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({client:c.name,exported:new Date().toISOString(),...W[c.id].data},null,2)],{type:'application/json'}));
     a.download=`sublab-${c.name.replace(/[^a-z0-9]+/gi,'-').toLowerCase()}-${today()}.json`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1e3)},
+  clientAccess(d){const c=CL.find(x=>x.id===d.c),ms=ADM.users.filter(u=>u.role!=='owner');
+    if(!ms.length)return toast('Belum ada akun selain pemilik. Buat akun atau tautan undangan dulu.');
+    form('Akses '+c.name,[{n:'users',label:'Boleh membuka client ini (pemilik selalu bisa)',type:'checks',opts:ms.map(u=>[u.id,u.name+(u.active?'':' (nonaktif)')]),v:ms.filter(u=>u.clients.includes(c.id)).map(u=>u.id)}],
+      async v=>{const r=await api('PUT',`/api/clients/${c.id}/access`,{users:v.users});if(!r.ok)return fail(r);await reloadAll()})},
+  async copyLink(d){const l=location.origin+location.pathname+'#/c/'+d.c;try{await navigator.clipboard.writeText(l);toast('Link client tersalin. Kirim ke orang yang sudah punya akun atau undangan.')}catch(e){prompt('Salin link ini:',l)}},
   newUser(){form('Akun baru',[{n:'name',label:'Nama',req:1},{n:'username',label:'ID untuk masuk',req:1,ph:'huruf kecil, tanpa spasi',ac:'off'},{n:'password',label:'Kata sandi (minimal 8 karakter)',req:1,ac:'off'},{n:'role',label:'Peran',type:'select',v:'member',opts:[['member','Anggota (hanya client yang dipilih)'],['owner','Pemilik (semua client, bisa mengelola akun)']]},{n:'clients',label:'Boleh membuka client (untuk anggota)',type:'checks',opts:clientOpts(),v:[]}],
     async v=>{const r=await api('POST','/api/users',v);if(!r.ok)return fail(r);await reloadAll()},null,'Buat akun')},
   editUser(d){const u=ADM.users.find(x=>x.id===d.u),f=[{n:'name',label:'Nama',v:u.name,req:1}];
@@ -632,7 +650,7 @@ const A={
         $('#inv_c').onclick=async()=>{try{await navigator.clipboard.writeText(link)}catch(e){$('#inv_l').select();document.execCommand('copy')}$('#inv_c').textContent='Tersalin'};dlg.showModal();$('#inv_l').select()})},null,'Buat tautan')},
   async delInvite(d){const r=await api('DELETE','/api/invites/'+d.i);if(!r.ok)return toast(fail(r));await loadAdmin();render()}
 };
-const enter=async(r,f)=>{if(!r.ok){f.querySelector('.err').textContent=fail(r);return}setToken(r.body.token);history.replaceState(null,'','#/');await boot()};
+const enter=async(r,f)=>{if(!r.ok){f.querySelector('.err').textContent=fail(r);return}setToken(r.body.token);if(route()[0]!=='c')history.replaceState(null,'','#/');await boot()};
 const F={
   async login(d,v,f){enter(await api('POST','/api/login',v),f)},
   async setup(d,v,f){enter(await api('POST','/api/setup',v),f)},

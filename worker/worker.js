@@ -94,6 +94,11 @@ async function handle(req, env) {
     await q('DELETE FROM fails WHERE k=?', k).run();
     return json({ token: await newSession(u.id) });
   }
+  if (seg[1] === 'pub' && seg[2] && seg.length === 3 && m === 'GET') {
+    const c = await q('SELECT name,tagline,color,style FROM clients WHERE id=?', seg[2]).first();
+    if (!c) bad('Client tidak ditemukan.', 404);
+    return json(c);
+  }
   if (seg[1] === 'invites' && seg[2] && seg.length <= 4 && (m === 'GET' || (m === 'POST' && seg[3] === 'accept'))) {
     const inv = await q('SELECT * FROM invites WHERE th=? AND exp>?', await sha(seg[2]), now).first();
     if (!inv) bad('Undangan tidak berlaku atau sudah dipakai.', 404);
@@ -161,6 +166,15 @@ async function handle(req, env) {
   }
 
   // ---- khusus pemilik ----
+  if (seg[1] === 'clients' && seg[2] && seg[3] === 'access' && m === 'PUT') {
+    needOwner();
+    const b = await body();
+    if (!(await q('SELECT id FROM clients WHERE id=?', seg[2]).first())) bad('Client tidak ditemukan.', 404);
+    const ok = new Set((await q("SELECT id FROM users WHERE role<>'owner'").all()).results.map(r => r.id));
+    const us = [...new Set(Array.isArray(b.users) ? b.users : [])].filter(u => ok.has(u));
+    await DB.batch([q('DELETE FROM access WHERE cid=?', seg[2]), ...us.map(u => q('INSERT INTO access(cid,uid) VALUES(?,?)', seg[2], u))]);
+    return json({ ok: true });
+  }
   if (seg[1] === 'clients' && !seg[3]) {
     needOwner();
     if (m === 'POST' && !seg[2]) {
