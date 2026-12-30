@@ -236,7 +236,7 @@ body.auth .top{display:none}
 </head>
 <body class="auth">
 <header class="top"><div class="top-in">
-  <a class="brand" href="#/">sub<em>lab</em><i></i></a>
+  <a class="brand" id="brand" href="#/">sub<em>lab</em><i></i></a>
   <nav id="nav" hidden></nav>
   <div class="who" id="who"></div>
 </div></header>
@@ -349,7 +349,7 @@ function todoRow(c,p,l,t,showProj){const k={c:c.id,p:p.id,l:l.id,t:t.id};
     ${t.assignee&&M(t.assignee)?`<span class="chip">${av(t.assignee)}${esc(mName(t.assignee))}</span>`:''}
     ${dueChip(t)}
   </li>`}
-const authCard=(inner)=>`<div class="login card"><div class="brand">sub<em>lab</em><i></i></div>${inner}</div>`;
+const authCard=(inner,brand)=>`<div class="login card"><div class="brand">${brand?esc(brand):'sub<em>lab</em><i></i>'}</div>${inner}</div>`;
 
 /* ---------- halaman masuk ---------- */
 const vLogin=()=>authCard(`<h1>Masuk</h1><p class="sub" style="margin-bottom:6px">Ruang kerja Sub Lab dan client-nya.</p>
@@ -365,28 +365,28 @@ const vSetup=()=>authCard(`<h1>Siapkan Sub Lab</h1><p class="sub" style="margin-
 function vInvite(tok){
   if(!INV||INV.tok!==tok){INV={tok,state:'load'};api('GET','/api/invites/'+encodeURIComponent(tok)).then(r=>{INV={tok,state:r.ok?'ok':'bad',clients:r.body.clients||[],owner:r.body.owner,err:r.body.error};render()})}
   if(INV.state==='load')return authCard('<p class="loading">Memeriksa undangan…</p>');
-  if(INV.state==='bad')return authCard(`<h1>Undangan tidak berlaku</h1><p class="sub">${esc(INV.err||'Tautan ini sudah dipakai atau kedaluwarsa.')} Minta tautan baru ke pemilik Sub Lab.</p><a class="btn" href="#/">Ke halaman masuk</a>`);
-  return authCard(`<h1>Anda diundang</h1><p class="sub" style="margin-bottom:6px">${INV.owner?'Anda diundang sebagai <b>pemilik</b> Sub Lab.':INV.clients.length?'Akses ke: <b>'+INV.clients.map(esc).join(', ')+'</b>.':'Bergabung ke Sub Lab.'} Buat akun Anda untuk mulai.</p><form ${da({f:'accept',tok})}>${newAcc('Buat akun & masuk')}</form>`);
+  if(INV.state==='bad')return authCard(`<h1>Undangan tidak berlaku</h1><p class="sub">${esc(INV.err||'Tautan ini sudah dipakai atau kedaluwarsa.')} Minta tautan baru ke orang yang mengundang Anda.</p>`,'Undangan');
+  return authCard(`<h1>Anda diundang</h1><p class="sub" style="margin-bottom:6px">${INV.owner?'Anda diundang sebagai <b>pemilik</b> Sub Lab.':INV.clients.length?'Akses ke: <b>'+INV.clients.map(esc).join(', ')+'</b>.':'Anda diundang bergabung.'} Buat akun Anda untuk mulai.</p><form ${da({f:'accept',tok})}>${newAcc('Buat akun & masuk')}</form>`,INV.owner?'':INV.clients[0]||'Undangan');
 }
 
 /* ---------- beranda agensi ---------- */
 let PUB=null;
 function vLoginC(cid){
   if(!PUB||PUB.id!==cid){PUB={id:cid,state:'load'};api('GET','/api/pub/'+encodeURIComponent(cid)).then(r=>{PUB={id:cid,state:r.ok?'ok':'bad',...(r.ok?r.body:{})};render()})}
-  if(PUB.state==='load')return authCard('<p class="loading">Memuat…</p>');
+  if(PUB.state==='load')return authCard('<p class="loading">Memuat…</p>','…');
   if(PUB.state==='bad')return vLogin();
   const ed=PUB.style==='editorial';
   return `<div class="login card"><div class="brand" style="color:${esc(PUB.color)};${ed?'font-family:var(--head);font-style:italic;font-weight:600;letter-spacing:0':''}">${esc(PUB.name)}</div>
   ${PUB.tagline?`<p class="sub">${esc(PUB.tagline)}</p>`:''}<h1>Masuk</h1><p class="sub" style="margin-bottom:6px">Ruang kerja ${esc(PUB.name)}.</p>
   <form data-f="login"><label for="a_u">ID</label><input type="text" id="a_u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required>
   <label for="a_p">Kata sandi</label><input type="password" id="a_p" name="password" autocomplete="current-password" required>
-  <p class="err" role="alert"></p><button class="btn primary">Masuk</button></form><p class="foot">Dikelola oleh Sub Lab. Belum punya akun? Minta undangan ke Sub Lab.</p></div>`;
+  <p class="err" role="alert"></p><button class="btn primary">Masuk</button></form><p class="foot">Belum punya akun? Minta undangan ke admin.</p></div>`;
 }
 function vClients(){
   return `<p class="eyebrow">${new Date().toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'})}</p>
-  <h1>Halo, ${esc(ME.name)}.</h1><p class="sub">${CL.length?'Pilih client untuk mulai kerja.':'Belum ada client yang dibagikan ke Anda. Hubungi pemilik Sub Lab.'}</p>
+  <h1>Halo, ${esc(ME.name)}.</h1><p class="sub">${CL.length?(owner()?'Pilih client untuk mulai kerja.':'Pilih brand untuk mulai kerja.'):'Belum ada ruang kerja yang dibagikan ke Anda. Hubungi admin.'}</p>
   <div class="grid">${CL.map(c=>{const n=count(W[c.id]?.data||{projects:[]});
-    return `<a class="card proj" data-style="${esc(c.style)}" style="--c:${esc(c.color)}" href="#/c/${c.id}"><p class="eyebrow">Client</p><h3>${esc(c.name)}</h3><p>${esc(c.tagline)}</p>
+    return `<a class="card proj" data-style="${esc(c.style)}" style="--c:${esc(c.color)}" href="#/c/${c.id}"><p class="eyebrow">${owner()?'Client':'Brand'}</p><h3>${esc(c.name)}</h3><p>${esc(c.tagline)}</p>
       <div class="meta"><span class="chip">${(W[c.id]?.data.projects.length)||0} proyek</span><span class="chip">${n.open} tugas terbuka</span>${n.mine?`<span class="chip soon">${n.mine} milik saya</span>`:''}${n.late?`<span class="chip late">${n.late} terlambat</span>`:''}</div>
       <small><span class="avs">${c.members.slice(0,6).map(m=>av(m.id)).join('')}</span><span>${c.members.length} orang</span></small></a>`}).join('')}
     ${owner()?'<button class="newproj" data-a="newClient">+ Client baru</button>':''}</div>`;
@@ -492,7 +492,7 @@ function vTeam(){
   const all=todosOf(S);
   return clientHead('team')+`<section class="card list"><div class="list-h"><h2>Yang punya akses</h2></div>
   ${cur.members.map(m=>{const n=all.filter(x=>x.t.assignee===m.id&&!x.t.done).length;return `<div class="member">${av(m.id,1)}<b class="nm">${esc(m.name)}</b><span class="meta">${n} tugas terbuka</span></div>`}).join('')}
-  </section><p class="note">${owner()?'Atur siapa yang boleh membuka client ini di halaman <a href="#/admin"><b>Kelola</b></a>.':'Hanya orang di daftar ini yang bisa membuka client ini. Akses diatur oleh pemilik Sub Lab.'}</p>`;
+  </section><p class="note">${owner()?'Atur siapa yang boleh membuka client ini di halaman <a href="#/admin"><b>Kelola</b></a>.':'Hanya orang di daftar ini yang bisa membuka client ini. Akses diatur oleh admin.'}</p>`;
 }
 
 /* ---------- lintas client ---------- */
@@ -558,9 +558,13 @@ function render(){
   document.body.dataset.style=cur?cur.style:'';
   if(cur)document.body.style.setProperty('--acc',cur.color);else document.body.style.removeProperty('--acc');
   app.innerHTML=h;
+  const bEl=$('#brand'),mem=on&&!owner(),bc=mem?(cur||CL[0]):null;
+  if(mem){bEl.href=bc?'#/c/'+bc.id:'#/';bEl.textContent=bc?bc.name:'Ruang kerja';bEl.style.cssText=bc?`color:${bc.color};`+(bc.style==='editorial'?'font-family:var(--head);font-style:italic;font-weight:600;letter-spacing:0;font-size:24px':''):''}
+  else{bEl.href='#/';bEl.innerHTML='sub<em>lab</em><i></i>';bEl.style.cssText=''}
+  document.title=mem?(bc?bc.name:'Ruang kerja'):(!on&&r[0]==='c'&&PUB&&PUB.name)||(!on&&r[0]==='invite'&&INV&&!INV.owner&&INV.clients&&INV.clients[0])||'Sub Lab — HQ';
   $('#nav').hidden=!on;
   if(on){const act=r[0]==='c'||!r.length?'':r[0];
-    $('#nav').innerHTML=NAV.filter(n=>n[0]!=='admin'||owner()).map(n=>`<a href="#/${n[0]}" class="${n[0]===act?'on':''}">${n[2]}${n[1]}</a>`).join('');
+    $('#nav').innerHTML=NAV.filter(n=>n[0]!=='admin'||owner()).map(n=>`<a href="#/${n[0]}" class="${n[0]===act?'on':''}">${n[2]}${n[0]===''&&mem?(CL.length>1?'Brand':'Beranda'):n[1]}</a>`).join('');
     $('#who').innerHTML=`<a href="#/account">${av(ME.id)} ${esc(ME.name)}</a> <button class="btn sm" data-a="logout">Keluar</button>`}
   else{$('#who').innerHTML='';app.querySelector('input:not([type=hidden])')?.focus()}
 }
@@ -596,7 +600,7 @@ const fail=r=>r.ok?null:(r.body.error||'Gagal. Coba lagi.');
 /* ---------- aksi ---------- */
 const A={
   retry(){boot()},
-  async logout(){const h=!owner()&&CL.length===1?'#/c/'+CL[0].id:'#/';await api('POST','/api/logout');signOut();location.hash=h;render()},
+  async logout(){const lc=cur||CL[0],h=!owner()&&lc?'#/c/'+lc.id:'#/';await api('POST','/api/logout');signOut();location.hash=h;render()},
   view(d){localStorage.setItem('sublab-view',d.v);render()},
   pick(d,el){el.parentNode.querySelector('input[type=file]').click()},
   rmImg(d,el){const z=el.closest('.att');setAtt(z,ids(z.querySelector('[name=imgs]').value).filter(i=>i!==d.i))},
